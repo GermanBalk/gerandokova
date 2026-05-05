@@ -1,0 +1,169 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+import json
+import os
+
+FILENAME = 'books.json'
+
+# Загрузка данных из файла
+def load_books():
+    if os.path.exists(FILENAME):
+        with open(FILENAME, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    return []
+
+# Сохранение данных в файл
+def save_books():
+    with open(FILENAME, 'w', encoding='utf-8') as f:
+        json.dump(books, f, ensure_ascii=False, indent=4)
+
+# Обновление таблицы
+def refresh_treeview(filter_genre=None, min_pages=None):
+    for item in tree.get_children():
+        tree.delete(item)
+    for book in books:
+        if filter_genre and book['genre'] != filter_genre:
+            continue
+        if min_pages is not None:
+            try:
+                pages = int(book['pages'])
+                if pages <= min_pages:
+                    continue
+            except ValueError:
+                continue
+        tree.insert('', 'end', values=(book['title'], book['author'], book['genre'], book['pages']))
+
+# Добавление книги
+def add_book():
+    title = entry_title.get().strip()
+    author = entry_author.get().strip()
+    genre = entry_genre.get().strip()
+    pages = entry_pages.get().strip()
+
+    if not title or not author or not genre or not pages:
+        messagebox.showwarning("Ошибка", "Все поля должны быть заполнены.")
+        return
+    if not pages.isdigit():
+        messagebox.showwarning("Ошибка", "Количество страниц должно быть числом.")
+        return
+
+    book = {'title': title, 'author': author, 'genre': genre, 'pages': pages}
+    books.append(book)
+    save_books()
+    refresh_treeview()
+    entry_title.delete(0, tk.END)
+    entry_author.delete(0, tk.END)
+    entry_genre.delete(0, tk.END)
+    entry_pages.delete(0, tk.END)
+
+# Удаление выбранной книги
+def delete_book():
+    selected_item = tree.selection()
+    if not selected_item:
+        messagebox.showwarning("Ошибка", "Выберите книгу для удаления.")
+        return
+    values = tree.item(selected_item)['values']
+    for book in books:
+        if (book['title'] == values[0] and book['author'] == values[1] and 
+            book['genre'] == values[2] and book['pages'] == str(values[3])):
+            books.remove(book)
+            break
+    save_books()
+    refresh_treeview()
+
+# Фильтрация
+def apply_filter():
+    genre_filter = combo_genre.get()
+    min_pages_str = entry_min_pages.get().strip()
+    min_pages = None
+    if min_pages_str:
+        if min_pages_str.isdigit():
+            min_pages = int(min_pages_str)
+        else:
+            messagebox.showwarning("Ошибка", "Минимальное количество страниц должно быть числом.")
+            return
+    if genre_filter == "Все жанры":
+        genre_filter = None
+    refresh_treeview(filter_genre=genre_filter, min_pages=min_pages)
+
+# Очистка фильтра
+def clear_filter():
+    combo_genre.set("Все жанры")
+    entry_min_pages.delete(0, tk.END)
+    refresh_treeview()
+
+# Основное окно
+root = tk.Tk()
+root.title("Book Tracker")
+
+# Ввод данных
+frame_input = tk.Frame(root)
+frame_input.pack(padx=10, pady=10)
+
+tk.Label(frame_input, text="Название книги").grid(row=0, column=0, padx=5, pady=5)
+entry_title = tk.Entry(frame_input, width=20)
+entry_title.grid(row=0, column=1, padx=5, pady=5)
+
+tk.Label(frame_input, text="Автор").grid(row=0, column=2, padx=5, pady=5)
+entry_author = tk.Entry(frame_input, width=20)
+entry_author.grid(row=0, column=3, padx=5, pady=5)
+
+tk.Label(frame_input, text="Жанр").grid(row=1, column=0, padx=5, pady=5)
+entry_genre = tk.Entry(frame_input, width=20)
+entry_genre.grid(row=1, column=1, padx=5, pady=5)
+
+tk.Label(frame_input, text="Кол-во страниц").grid(row=1, column=2, padx=5, pady=5)
+entry_pages = tk.Entry(frame_input, width=20)
+entry_pages.grid(row=1, column=3, padx=5, pady=5)
+
+# Кнопка добавить
+btn_add = tk.Button(root, text="Добавить книгу", command=add_book)
+btn_add.pack(pady=5)
+
+# Таблица для отображения книг
+columns = ('Название', 'Автор', 'Жанр', 'Страниц')
+tree = ttk.Treeview(root, columns=columns, show='headings', height=10)
+for col in columns:
+    tree.heading(col, text=col)
+tree.pack(padx=10, pady=10)
+
+# Кнопки удаления
+btn_delete = tk.Button(root, text="Удалить выбранное", command=delete_book)
+btn_delete.pack(pady=5)
+
+# Фильтр
+frame_filter = tk.Frame(root)
+frame_filter.pack(padx=10, pady=10)
+
+tk.Label(frame_filter, text="Фильтр по жанру:").grid(row=0, column=0, padx=5)
+genres = ["Все жанры"]
+combo_genre = ttk.Combobox(frame_filter, values=genres, state='readonly')
+combo_genre.current(0)
+combo_genre.grid(row=0, column=1, padx=5)
+
+tk.Label(frame_filter, text="Минимум страниц:").grid(row=0, column=2, padx=5)
+entry_min_pages = tk.Entry(frame_filter, width=10)
+entry_min_pages.grid(row=0, column=3, padx=5)
+
+btn_apply_filter = tk.Button(frame_filter, text="Применить фильтр", command=apply_filter)
+btn_apply_filter.grid(row=0, column=4, padx=5)
+
+btn_clear_filter = tk.Button(frame_filter, text="Сбросить", command=clear_filter)
+btn_clear_filter.grid(row=0, column=5, padx=5)
+
+# Загрузка данных при запуске
+books = load_books()
+
+# Обновление списка жанров
+def update_genres():
+    genres = set()
+    for book in books:
+        genres.add(book['genre'])
+    genre_list = ["Все жанры"] + sorted(genres)
+    combo_genre['values'] = genre_list
+    combo_genre.current(0)
+
+update_genres()
+refresh_treeview()
+
+root.mainloop()
